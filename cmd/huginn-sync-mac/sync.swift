@@ -8,7 +8,8 @@
 // "{description}\n\n---\nFrom: {cal} ({account})"; literal \n becomes a newline),
 // placeholders: {cal} {org} {account} {title} {description} {location} {organizer} {url},
 // HUGINN_PAST_DAYS (default 1), HUGINN_FUTURE_DAYS (default 14),
-// HUGINN_CALENDARS (comma-separated Calendar.app names to sync, default all).
+// HUGINN_CALENDARS (comma-separated Calendar.app names to sync, default all),
+// HUGINN_SKIP (comma-separated title fragments; matching events are skipped, case-insensitive).
 import EventKit
 import Foundation
 
@@ -22,7 +23,11 @@ let token = env("HUGINN_TOKEN")
 let pastDays = Double(env("HUGINN_PAST_DAYS", "1"))!
 let futureDays = Double(env("HUGINN_FUTURE_DAYS", "14"))!
 let target = env("HUGINN_TARGET", "Mac")
-let only = Set(env("HUGINN_CALENDARS").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+func list(_ k: String) -> [String] {
+    env(k).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+}
+let only = Set(list("HUGINN_CALENDARS"))
+let skip = list("HUGINN_SKIP")
 let titleTpl = env("HUGINN_TITLE", "{org}: {title}").replacingOccurrences(of: "\\n", with: "\n")
 let descTpl = env("HUGINN_DESC", "{description}\\n\\n---\\nFrom: {cal} ({account})").replacingOccurrences(of: "\\n", with: "\n")
 
@@ -79,7 +84,9 @@ func snapshot() -> [String: Any] {
     }
     for cal in all where only.isEmpty || only.contains(cal.title) {
         let pred = store.predicateForEvents(withStart: from, end: to, calendars: [cal])
-        events += store.events(matching: pred).map { e in
+        events += store.events(matching: pred).filter { e in
+            !skip.contains { (e.title ?? "").localizedCaseInsensitiveContains($0) }
+        }.map { e in
             let seriesUID = e.calendarItemExternalIdentifier ?? e.eventIdentifier ?? UUID().uuidString
             let (start, end) = e.isAllDay ? allDayRange(e) : (e.startDate!, e.endDate!)
             let uid = e.hasRecurrenceRules || e.isDetached ? "\(seriesUID)_\(Int(e.startDate.timeIntervalSince1970))" : seriesUID

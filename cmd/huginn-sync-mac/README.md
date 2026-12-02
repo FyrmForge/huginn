@@ -20,6 +20,7 @@ Window: 1 day back, 14 days ahead; keep it small, the whole window goes up in on
 Optional env vars:
 - `HUGINN_TARGET`: name of an existing huginn calendar you can edit (default `Mac`). Must match exactly one.
 - `HUGINN_CALENDARS`: comma-separated Calendar.app calendar names to sync, e.g. `me@uw.co.uk,me@yld.com` (default all). Unknown names print a warning. Events from calendars you drop are removed from huginn on the next sync.
+- `HUGINN_SKIP`: comma-separated title fragments, e.g. `Mobile Engineering Room,Lunch`; events whose title contains one (case-insensitive) are not synced and get removed from huginn on the next sync.
 - `HUGINN_TITLE`: event title template (default `{org}: {title}`).
 - `HUGINN_DESC`: description template (default `{description}\n\n---\nFrom: {cal} ({account})`); a literal `\n` becomes a newline, the result is trimmed.
 - Placeholders: `{cal}` calendar name, `{org}` email domain of the calendar name (`me@uw.co.uk` gives `uw`, other names stay as is), `{account}` account name, `{title}`, `{description}`, `{location}`, `{organizer}`, `{url}`.

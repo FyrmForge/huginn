@@ -12,6 +12,7 @@
     <key>HUGINN_PAST_DAYS</key><string>1</string>
     <key>HUGINN_FUTURE_DAYS</key><string>14</string>
     <key>HUGINN_CALENDARS</key><string></string>
+    <key>HUGINN_SKIP</key><string></string>
   </dict>
   <key>StartInterval</key><integer>900</integer>
   <key>RunAtLoad</key><true/>
