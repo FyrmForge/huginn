@@ -7,7 +7,8 @@
 // HUGINN_TITLE (default "{org}: {title}"), HUGINN_DESC (default
 // "{description}\n\n---\nFrom: {cal} ({account})"; literal \n becomes a newline),
 // placeholders: {cal} {org} {account} {title} {description} {location} {organizer} {url},
-// HUGINN_PAST_DAYS (default 1), HUGINN_FUTURE_DAYS (default 14).
+// HUGINN_PAST_DAYS (default 1), HUGINN_FUTURE_DAYS (default 14),
+// HUGINN_CALENDARS (comma-separated Calendar.app names to sync, default all).
 import EventKit
 import Foundation
 
@@ -21,6 +22,7 @@ let token = env("HUGINN_TOKEN")
 let pastDays = Double(env("HUGINN_PAST_DAYS", "1"))!
 let futureDays = Double(env("HUGINN_FUTURE_DAYS", "14"))!
 let target = env("HUGINN_TARGET", "Mac")
+let only = Set(env("HUGINN_CALENDARS").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
 let titleTpl = env("HUGINN_TITLE", "{org}: {title}").replacingOccurrences(of: "\\n", with: "\n")
 let descTpl = env("HUGINN_DESC", "{description}\\n\\n---\\nFrom: {cal} ({account})").replacingOccurrences(of: "\\n", with: "\n")
 
@@ -71,7 +73,11 @@ func render(_ t: String, _ v: [String: String]) -> String {
 
 func snapshot() -> [String: Any] {
     var events: [[String: Any]] = []
-    for cal in store.calendars(for: .event) {
+    let all = store.calendars(for: .event)
+    for name in only.subtracting(all.map { $0.title }) {
+        FileHandle.standardError.write("warning: no Calendar.app calendar named \"\(name)\"\n".data(using: .utf8)!)
+    }
+    for cal in all where only.isEmpty || only.contains(cal.title) {
         let pred = store.predicateForEvents(withStart: from, end: to, calendars: [cal])
         events += store.events(matching: pred).map { e in
             let seriesUID = e.calendarItemExternalIdentifier ?? e.eventIdentifier ?? UUID().uuidString

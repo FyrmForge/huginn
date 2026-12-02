@@ -112,6 +112,7 @@ docker-build:
 
 MAC_DIR   := cmd/huginn-sync-mac
 MAC_PLIST := $(HOME)/Library/LaunchAgents/com.fyrmforge.huginn-sync.plist
+MAC_BIN   := $(HOME)/.local/bin/huginn-sync
 
 ## mac-build: Build the macOS calendar sync agent (needs Xcode CLT)
 mac-build:
@@ -119,14 +120,16 @@ mac-build:
 	swiftc -O $(MAC_DIR)/sync.swift -o bin/huginn-sync \
 		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker $(MAC_DIR)/Info.plist
 
-## mac-install: Build and copy the sync agent to /usr/local/bin
+## mac-install: Build and copy the sync agent to ~/.local/bin (no sudo)
 mac-install: mac-build
-	sudo cp bin/huginn-sync /usr/local/bin/
+	mkdir -p $(dir $(MAC_BIN))
+	cp bin/huginn-sync $(MAC_BIN)
 
 ## mac-launch: Install and (re)load the 15 min launchd job; first run copies the plist, edit it then rerun
 mac-launch: mac-install
 	@if [ ! -f $(MAC_PLIST) ]; then cp $(MAC_DIR)/com.fyrmforge.huginn-sync.plist $(MAC_PLIST); \
 		echo "Edit URL/token/target in $(MAC_PLIST), then run make mac-launch again"; exit 1; fi
+	plutil -replace ProgramArguments -json '["$(MAC_BIN)"]' $(MAC_PLIST)
 	launchctl unload $(MAC_PLIST) 2>/dev/null || true
 	launchctl load $(MAC_PLIST)
 	@echo "Loaded. Log: /tmp/huginn-sync.log"
