@@ -1,11 +1,12 @@
 // huginn-sync-mac: one-way push of every Calendar.app calendar to a huginn server.
 // Reads events via EventKit (local, iCloud, Google, Exchange — whatever Calendar.app has),
-// merges them into ONE snapshot sent to PUT /api/sync/calendars/:HUGINN_TARGET.
+// merges them into ONE snapshot and pushes it into the existing huginn calendar named
+// HUGINN_TARGET (looked up via GET /api/sync/calendars, then PUT /api/sync/calendars/:id).
 // Config via env: HUGINN_URL, HUGINN_TOKEN (app password from Settings → Devices),
-// optional HUGINN_TARGET (huginn calendar name, default "Mac"),
-// HUGINN_TITLE (default "{cal}: {title}"), HUGINN_DESC (default
+// optional HUGINN_TARGET (name of an existing huginn calendar, default "Mac"),
+// HUGINN_TITLE (default "{org}: {title}"), HUGINN_DESC (default
 // "{description}\n\n---\nFrom: {cal} ({account})"; literal \n becomes a newline),
-// placeholders: {cal} {account} {title} {description} {location} {organizer} {url},
+// placeholders: {cal} {org} {account} {title} {description} {location} {organizer} {url},
 // HUGINN_PAST_DAYS (default 1), HUGINN_FUTURE_DAYS (default 14).
 import EventKit
 import Foundation
@@ -20,7 +21,7 @@ let token = env("HUGINN_TOKEN")
 let pastDays = Double(env("HUGINN_PAST_DAYS", "1"))!
 let futureDays = Double(env("HUGINN_FUTURE_DAYS", "14"))!
 let target = env("HUGINN_TARGET", "Mac")
-let titleTpl = env("HUGINN_TITLE", "{cal}: {title}").replacingOccurrences(of: "\\n", with: "\n")
+let titleTpl = env("HUGINN_TITLE", "{org}: {title}").replacingOccurrences(of: "\\n", with: "\n")
 let descTpl = env("HUGINN_DESC", "{description}\\n\\n---\\nFrom: {cal} ({account})").replacingOccurrences(of: "\\n", with: "\n")
 
 let store = EKEventStore()
@@ -58,6 +59,12 @@ func allDayRange(_ e: EKEvent) -> (Date, Date) {
 // ponytail: recurring series are sent as expanded occurrences (uid = seriesUID_start),
 // not as RRULE masters. Edited/deleted single occurrences come for free; cost is one
 // row per occurrence in the window. Send RRULE masters if row count ever matters.
+// org: "dumitru@uw.co.uk" -> "uw"; calendars not named after an email keep their name.
+func org(_ name: String) -> String {
+    guard let at = name.firstIndex(of: "@") else { return name }
+    return String(name[name.index(after: at)...].split(separator: ".").first ?? Substring(name))
+}
+
 func render(_ t: String, _ v: [String: String]) -> String {
     v.reduce(t) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
 }
@@ -70,7 +77,7 @@ func snapshot() -> [String: Any] {
             let seriesUID = e.calendarItemExternalIdentifier ?? e.eventIdentifier ?? UUID().uuidString
             let (start, end) = e.isAllDay ? allDayRange(e) : (e.startDate!, e.endDate!)
             let uid = e.hasRecurrenceRules || e.isDetached ? "\(seriesUID)_\(Int(e.startDate.timeIntervalSince1970))" : seriesUID
-            let v = ["cal": cal.title, "account": cal.source.title, "title": e.title ?? "", "description": e.notes ?? "",
+            let v = ["cal": cal.title, "org": org(cal.title), "account": cal.source.title, "title": e.title ?? "", "description": e.notes ?? "",
                      "location": e.location ?? "", "organizer": e.organizer?.name ?? "", "url": e.url?.absoluteString ?? ""]
             return [
                 "uid": "\(cal.calendarIdentifier)/\(uid)",
@@ -83,25 +90,40 @@ func snapshot() -> [String: Any] {
             ]
         }
     }
-    return ["name": target, "color": "", "events": events,
+    return ["events": events,
             "from": iso.string(from: from), "to": iso.string(from: to)]
 }
 
-func put(_ body: [String: Any]) {
-    // appendingPathComponent percent-encodes the target itself
-    var req = URLRequest(url: base.appendingPathComponent("api/sync/calendars").appendingPathComponent(target))
-    req.httpMethod = "PUT"
-    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+func request(_ method: String, _ url: URL, _ body: [String: Any]? = nil) -> (Int, Data) {
+    var req = URLRequest(url: url)
+    req.httpMethod = method
     req.setValue("Basic " + Data("sync:\(token)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
-    req.httpBody = try! JSONSerialization.data(withJSONObject: body)
+    if let body = body {
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try! JSONSerialization.data(withJSONObject: body)
+    }
+    var out = (0, Data())
     let done = DispatchSemaphore(value: 0)
     URLSession.shared.dataTask(with: req) { data, resp, err in
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? (err?.localizedDescription ?? "")
-        print("\(target): \(code) \(text)")
+        out = ((resp as? HTTPURLResponse)?.statusCode ?? 0, data ?? Data((err?.localizedDescription ?? "").utf8))
         done.signal()
     }.resume()
     done.wait()
+    return out
 }
 
-put(snapshot())
+// Like a CalDAV client: list the user's huginn calendars and pick HUGINN_TARGET by name.
+// It never creates one; create the calendar in huginn first.
+let calendarsURL = base.appendingPathComponent("api/sync/calendars")
+let (listCode, listData) = request("GET", calendarsURL)
+guard listCode == 200, let cals = try? JSONSerialization.jsonObject(with: listData) as? [[String: String]] else {
+    fail("list calendars: \(listCode) \(String(decoding: listData, as: UTF8.self))")
+}
+let matches = cals.filter { $0["name"] == target }
+guard matches.count == 1, let calID = matches[0]["id"] else {
+    fail("need exactly one huginn calendar named \"\(target)\", found \(matches.count); you can edit: \(cals.compactMap { $0["name"] }.joined(separator: ", "))")
+}
+
+let (code, data) = request("PUT", calendarsURL.appendingPathComponent(calID), snapshot())
+print("\(target): \(code) \(String(decoding: data, as: UTF8.self))")
+if code != 200 { exit(1) }

@@ -11,9 +11,10 @@ import (
 )
 
 // PushSyncService applies full calendar snapshots pushed by a device agent
-// (e.g. cmd/huginn-sync-mac). One-way: the device is the source of truth,
-// events land as imported_readonly, and anything missing from a snapshot is
-// pruned from the mirrored calendar.
+// (e.g. cmd/huginn-sync-mac) into an existing huginn calendar. One-way: the
+// device is the source of truth for its events, which land as
+// imported_readonly; those missing from a snapshot are pruned. Other events in
+// the calendar are left alone.
 type PushSyncService struct {
 	store repo.Store
 	event *EventService
@@ -25,8 +26,6 @@ func NewPushSyncService(store repo.Store, event *EventService) *PushSyncService 
 
 // Snapshot is the wire format for one device calendar.
 type Snapshot struct {
-	Name   string          `json:"name"`
-	Color  string          `json:"color"`
 	Events []SnapshotEvent `json:"events"`
 	// From/To is the window the device read events from. Only events
 	// overlapping it are pruned, so history older than the window survives.
@@ -54,15 +53,11 @@ type SyncResult struct {
 	Skipped    int    `json:"skipped"`
 }
 
-// ApplySnapshot upserts the snapshot's events by UID into the calendar
-// identified by (userID, externalID), creating the calendar on first sight,
-// and soft-deletes events no longer present in the snapshot.
-func (s *PushSyncService) ApplySnapshot(ctx context.Context, userID, externalID string, snap Snapshot) (*SyncResult, error) {
-	cal, err := s.ensureCalendar(ctx, userID, externalID, snap)
-	if err != nil {
-		return nil, err
-	}
-	res := &SyncResult{CalendarID: cal.ID}
+// ApplySnapshot upserts the snapshot's events by UID into calendarID and
+// soft-deletes synced events no longer present in the snapshot. The caller
+// checks the user can edit the calendar.
+func (s *PushSyncService) ApplySnapshot(ctx context.Context, userID, calendarID string, snap Snapshot) (*SyncResult, error) {
+	res := &SyncResult{CalendarID: calendarID}
 	now := time.Now()
 	keep := make([]string, 0, len(snap.Events))
 
@@ -77,13 +72,13 @@ func (s *PushSyncService) ApplySnapshot(ctx context.Context, userID, externalID 
 		}
 		keep = append(keep, in.UID)
 
-		existing, err := s.store.GetEventByUID(ctx, cal.ID, in.UID)
+		existing, err := s.store.GetEventByUID(ctx, calendarID, in.UID)
 		if err != nil {
 			return res, fmt.Errorf("lookup %q: %w", in.UID, err)
 		}
 		if existing == nil {
 			e := &repo.Event{
-				ID: uuid.New().String(), CalendarID: cal.ID, UID: in.UID,
+				ID: uuid.New().String(), CalendarID: calendarID, UID: in.UID,
 				Title: in.Title, Description: in.Description, Location: in.Location,
 				StartAt: in.StartAt, EndAt: end, Timezone: "UTC", AllDay: in.AllDay,
 				Status: "confirmed", Visibility: "private", BusyStatus: "busy",
@@ -111,48 +106,14 @@ func (s *PushSyncService) ApplySnapshot(ctx context.Context, userID, externalID 
 		res.Updated++
 	}
 
-	deleted, err := s.store.DeleteEventsNotIn(ctx, cal.ID, keep, snap.From, snap.To)
+	deleted, err := s.store.DeleteEventsNotIn(ctx, calendarID, keep, snap.From, snap.To)
 	if err != nil {
 		return res, fmt.Errorf("prune: %w", err)
 	}
 	res.Deleted = deleted
 
 	if res.Created+res.Updated+res.Deleted > 0 {
-		s.event.NotifyCalendar(ctx, cal.ID)
+		s.event.NotifyCalendar(ctx, calendarID)
 	}
 	return res, nil
-}
-
-func (s *PushSyncService) ensureCalendar(ctx context.Context, userID, externalID string, snap Snapshot) (*repo.Calendar, error) {
-	cal, err := s.store.GetCalendarByExternalID(ctx, userID, externalID)
-	if err != nil {
-		return nil, fmt.Errorf("lookup calendar: %w", err)
-	}
-	name := snap.Name
-	if name == "" {
-		name = externalID
-	}
-	color := snap.Color
-	if color == "" {
-		color = "#f5a623"
-	}
-	if cal != nil {
-		if cal.Name != name || cal.Color != color {
-			cal.Name, cal.Color = name, color
-			if err := s.store.UpdateCalendar(ctx, cal); err != nil {
-				return nil, fmt.Errorf("rename calendar: %w", err)
-			}
-		}
-		return cal, nil
-	}
-	now := time.Now()
-	cal = &repo.Calendar{
-		ID: uuid.New().String(), OwnerID: userID, Name: name, Color: color,
-		Timezone: "UTC", DefaultVisibility: "private", DefaultBusyStatus: "busy",
-		ExternalID: externalID, CreatedAt: now, UpdatedAt: now,
-	}
-	if err := s.store.CreateCalendar(ctx, cal); err != nil {
-		return nil, fmt.Errorf("create calendar: %w", err)
-	}
-	return cal, nil
 }

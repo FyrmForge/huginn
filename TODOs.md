@@ -23,7 +23,7 @@ until these are fixed (code review 2026-10-26):
       while the snapshot still claims the full window, so the tail gets
       pruned. Clamp `to` to `from + 4y` or query in chunks.
 - [x] Not yet run against a real Postgres or compiled on macOS.
-- [ ] **Target an existing calendar (like DAVx5):** HUGINN_TARGET is a label
+- [x] **Target an existing calendar (like DAVx5):** HUGINN_TARGET is a label
       matched only against calendars push sync created (`external_id`), so a
       name you already use in huginn gets a duplicate calendar. Make the agent
       write into an existing huginn calendar the way a CalDAV client does:

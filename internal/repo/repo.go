@@ -30,7 +30,6 @@ type Store interface {
 	// --- Calendars ---
 	CreateCalendar(ctx context.Context, cal *Calendar) error
 	GetCalendarByID(ctx context.Context, id string) (*Calendar, error)
-	GetCalendarByExternalID(ctx context.Context, ownerID, externalID string) (*Calendar, error)
 	ListCalendarsByUser(ctx context.Context, userID string) ([]*Calendar, error)
 	UpdateCalendar(ctx context.Context, cal *Calendar) error
 	DeleteCalendar(ctx context.Context, id string) error

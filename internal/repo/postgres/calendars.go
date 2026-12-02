@@ -37,22 +37,6 @@ func (s *Store) GetCalendarByID(ctx context.Context, id string) (*repo.Calendar,
 	return &c, nil
 }
 
-func (s *Store) GetCalendarByExternalID(ctx context.Context, ownerID, externalID string) (*repo.Calendar, error) {
-	var c repo.Calendar
-	err := s.db.GetContext(ctx, &c,
-		`SELECT id, owner_id, name, description, color, timezone,
-		        default_visibility, default_busy_status, is_default, external_id,
-		        deleted_at, created_at, updated_at
-		 FROM calendars WHERE owner_id = $1 AND external_id = $2 AND deleted_at IS NULL`, ownerID, externalID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &c, nil
-}
-
 func (s *Store) ListCalendarsByUser(ctx context.Context, userID string) ([]*repo.Calendar, error) {
 	var cals []*repo.Calendar
 	err := s.db.SelectContext(ctx, &cals,

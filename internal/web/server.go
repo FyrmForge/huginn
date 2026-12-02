@@ -179,5 +179,5 @@ func RegisterRoutes(srv *server.Server, deps *Deps) {
 	caldav.NewHandler(deps.CalDAVService, deps.CalendarService, deps.EventService).RegisterRoutes(e)
 
 	// Device push sync (Basic Auth with app password, no session).
-	apisync.NewHandler(deps.CalDAVService, deps.PushSyncService).RegisterRoutes(e)
+	apisync.NewHandler(deps.CalDAVService, deps.CalendarService, deps.PushSyncService).RegisterRoutes(e)
 }
