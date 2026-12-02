@@ -1,6 +1,7 @@
 # huginn-sync-mac
 
-One-way push of all Calendar.app calendars (local, iCloud, Google, …) to huginn.
+One-way push of all Calendar.app calendars (local, iCloud, Google, ...) to huginn,
+merged into one huginn calendar. Title and description are built from templates.
 
 1. In huginn: Settings → Devices → create an app password.
 2. Build (needs Xcode Command Line Tools):
@@ -20,6 +21,16 @@ One-way push of all Calendar.app calendars (local, iCloud, Google, …) to hugin
    ```
    Log: `/tmp/huginn-sync.log`.
 
-Window: 1 year back, 2 years ahead (`HUGINN_PAST_DAYS` / `HUGINN_FUTURE_DAYS`).
-Synced calendars show up in huginn read-only; events removed on the Mac are removed on huginn.
+Window: 1 day back, 14 days ahead; keep it small, the whole window goes up in one request (`HUGINN_PAST_DAYS` / `HUGINN_FUTURE_DAYS`).
+Optional env vars:
+- `HUGINN_TARGET`: name of the huginn calendar (default `Mac`).
+- `HUGINN_TITLE`: event title template (default `{cal}: {title}`).
+- `HUGINN_DESC`: description template (default `{description}\n\n---\nFrom: {cal} ({account})`); a literal `\n` becomes a newline, the result is trimmed.
+- Placeholders: `{cal}` calendar name, `{account}` account name, `{title}`, `{description}`, `{location}`, `{organizer}`, `{url}`.
+
+The synced calendar shows up in huginn read-only; events removed on the Mac are removed on huginn.
 Events older than the window are kept on huginn, not pruned.
+
+Don't add huginn as a CalDAV account on the Mac running the sync: it would push
+huginn's calendars (including its own mirrors) back up and calendars multiply.
+Other devices can use huginn over CalDAV and will see the Mac calendars.

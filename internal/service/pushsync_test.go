@@ -41,7 +41,7 @@ func (f *fakeStore) DeleteEventsNotIn(_ context.Context, _ string, keep []string
 	}
 	n := 0
 	for uid, e := range f.events {
-		if !k[uid] && (from.IsZero() || e.EndAt.After(from)) && (to.IsZero() || e.StartAt.Before(to)) {
+		if !k[uid] && e.Ownership == "imported_readonly" && (from.IsZero() || e.EndAt.After(from)) && (to.IsZero() || e.StartAt.Before(to)) {
 			delete(f.events, uid)
 			n++
 		}

@@ -1,4 +1,4 @@
-.PHONY: build test lint templint db-sh docker-up docker-down docker-delete docker-reload docker-build clean install check-templ generate check-node-modules css-build templ-check e2e e2e-local e2e-run e2e-run-local
+.PHONY: build test lint templint db-sh docker-up docker-down docker-delete docker-reload docker-build clean install check-templ generate check-node-modules css-build templ-check e2e e2e-local e2e-run e2e-run-local mac-build mac-install mac-launch
 
 # Force bash so the ENV_LOAD eval below works cross-shell (sh on Debian/Ubuntu
 # is dash, which doesn't grok `eval "$(...)"` quoting consistently).
@@ -109,6 +109,27 @@ e2e-run-local:
 ## docker-build: Test the production image build (mirrors CI, no push)
 docker-build:
 	docker build --build-arg VERSION=$(VERSION) -f cmd/site/Dockerfile -t huginn:$(VERSION) .
+
+MAC_DIR   := cmd/huginn-sync-mac
+MAC_PLIST := $(HOME)/Library/LaunchAgents/com.fyrmforge.huginn-sync.plist
+
+## mac-build: Build the macOS calendar sync agent (needs Xcode CLT)
+mac-build:
+	mkdir -p bin
+	swiftc -O $(MAC_DIR)/sync.swift -o bin/huginn-sync \
+		-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker $(MAC_DIR)/Info.plist
+
+## mac-install: Build and copy the sync agent to /usr/local/bin
+mac-install: mac-build
+	sudo cp bin/huginn-sync /usr/local/bin/
+
+## mac-launch: Install and (re)load the 15 min launchd job; first run copies the plist, edit it then rerun
+mac-launch: mac-install
+	@if [ ! -f $(MAC_PLIST) ]; then cp $(MAC_DIR)/com.fyrmforge.huginn-sync.plist $(MAC_PLIST); \
+		echo "Edit URL/token/target in $(MAC_PLIST), then run make mac-launch again"; exit 1; fi
+	launchctl unload $(MAC_PLIST) 2>/dev/null || true
+	launchctl load $(MAC_PLIST)
+	@echo "Loaded. Log: /tmp/huginn-sync.log"
 
 ## clean: Remove build artifacts
 clean:

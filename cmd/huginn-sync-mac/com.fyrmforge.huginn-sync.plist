@@ -6,6 +6,11 @@
   <key>EnvironmentVariables</key><dict>
     <key>HUGINN_URL</key><string>https://huginn.example.com</string>
     <key>HUGINN_TOKEN</key><string>PASTE_APP_PASSWORD</string>
+    <key>HUGINN_TARGET</key><string>Mac</string>
+    <key>HUGINN_TITLE</key><string>{cal}: {title}</string>
+    <key>HUGINN_DESC</key><string>{description}\n\n---\nFrom: {cal} ({account})</string>
+    <key>HUGINN_PAST_DAYS</key><string>1</string>
+    <key>HUGINN_FUTURE_DAYS</key><string>14</string>
   </dict>
   <key>StartInterval</key><integer>900</integer>
   <key>RunAtLoad</key><true/>
